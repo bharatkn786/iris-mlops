@@ -1,0 +1,9 @@
+pytest>=8,<10
+ruff>=0.9,<1
+pandas
+numpy
+matplotlib
+seaborn
+ipykernel
+scikit-learn==1.7.2
+PyYAML==6.0.2

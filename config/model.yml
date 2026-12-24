@@ -1,0 +1,12 @@
+model:
+  type: logistic_regression
+
+  features:
+    - sepal_length
+    - sepal_width
+
+  parameters:
+    max_iter: 100
+    random_state: 42
+
+  scaling: true
