@@ -1,0 +1,39 @@
+bundle:
+  name: iris-mlops
+
+include:
+  - resources/*.yml
+
+workspace:
+  host: https://dbc-43e6e1ca-6b00.cloud.databricks.com
+
+variables:
+  catalog:
+    description: Target catalog
+
+  schema:
+    description: Target schema
+
+  volume:
+    description: Target volume
+
+targets:
+  dev:
+    default: true
+    mode: development
+    variables:
+      catalog: mlops_dev
+      schema: iris_dev
+      volume: landing_dev
+
+  stage:
+    variables:
+      catalog: mlops_stage
+      schema: iris_stage
+      volume: landing_stage
+
+  prod:
+    variables:
+      catalog: mlops_prod
+      schema: iris_prod
+      volume: landing_prod
