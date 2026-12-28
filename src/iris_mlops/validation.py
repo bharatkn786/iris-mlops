@@ -68,7 +68,7 @@ def run_smoke_tests():
 
     # Check Champion model
 
-    mlflow.set_registry_uri("databricks-uc") 
+    mlflow.set_registry_uri("databricks-uc")
 
     client = MlflowClient()
 
