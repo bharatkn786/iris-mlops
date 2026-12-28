@@ -7,3 +7,4 @@ seaborn
 ipykernel
 scikit-learn==1.7.2
 PyYAML==6.0.2
+mlflow

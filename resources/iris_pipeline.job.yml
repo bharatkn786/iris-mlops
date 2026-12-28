@@ -1,0 +1,167 @@
+resources:
+  jobs:
+    iris_ml_pipeline:
+
+      name: iris_ml_pipeline_${var.suffix}
+
+      max_concurrent_runs: 1
+
+      environments:
+        - environment_key: iris_environment
+          spec:
+            environment_version: "4"
+            dependencies:
+              - ../dist/*.whl
+
+      tasks:
+
+        # Task 1: Data Ingestion
+
+        - task_key: ingest_data
+
+          environment_key: iris_environment
+
+          python_wheel_task:
+            package_name: iris_mlops
+            entry_point: ingest_data
+
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --schema
+              - ${var.schema}
+              - --volume
+              - ${var.volume}
+              - --suffix
+              - ${var.suffix}
+              - --scoring-file
+              - ${var.scoring_file}
+
+        # Task 2: Train and Register Model
+
+        - task_key: train_and_register_model
+
+          depends_on:
+            - task_key: ingest_data
+
+          environment_key: iris_environment
+
+          python_wheel_task:
+            package_name: iris_mlops
+            entry_point: train_and_register_model
+
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --schema
+              - ${var.schema}
+              - --suffix
+              - ${var.suffix}
+              - --config-path
+              - ${workspace.file_path}/config/model.yml
+              - --git-commit
+              - ${var.git_commit}
+
+        # Task 3: Validate Model
+
+        - task_key: validate_model
+
+          depends_on:
+            - task_key: train_and_register_model
+
+          environment_key: iris_environment
+
+          python_wheel_task:
+            package_name: iris_mlops
+            entry_point: validate_model
+
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --schema
+              - ${var.schema}
+              - --suffix
+              - ${var.suffix}
+              - --model-name
+              - "{{tasks.train_and_register_model.values.model_name}}"
+              - --model-version
+              - "{{tasks.train_and_register_model.values.model_version}}"
+              - --run-id
+              - "{{tasks.train_and_register_model.values.run_id}}"
+              - --min-accuracy
+              - ${var.min_accuracy}
+              - --min-recall
+              - ${var.min_recall}
+
+        # Task 4: Promote Model
+
+        - task_key: promote_model
+
+          depends_on:
+            - task_key: validate_model
+
+          environment_key: iris_environment
+
+          python_wheel_task:
+            package_name: iris_mlops
+            entry_point: promote_model
+
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --schema
+              - ${var.schema}
+              - --suffix
+              - ${var.suffix}
+              - --model-name
+              - "{{tasks.train_and_register_model.values.model_name}}"
+              - --model-version
+              - "{{tasks.train_and_register_model.values.model_version}}"
+              - --run-id
+              - "{{tasks.train_and_register_model.values.run_id}}"
+              - --min-improvement
+              - ${var.min_improvement}
+              - --max-recall-drop
+              - ${var.max_recall_drop}
+
+        # Task 5: Batch Inference
+
+        - task_key: run_batch_inference
+
+          depends_on:
+            - task_key: promote_model
+
+          environment_key: iris_environment
+
+          python_wheel_task:
+            package_name: iris_mlops
+            entry_point: run_batch_inference
+
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --schema
+              - ${var.schema}
+              - --suffix
+              - ${var.suffix}
+
+        # Task 6: Smoke Tests
+
+        - task_key: run_smoke_tests
+
+          depends_on:
+            - task_key: run_batch_inference
+
+          environment_key: iris_environment
+
+          python_wheel_task:
+            package_name: iris_mlops
+            entry_point: run_smoke_tests
+
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --schema
+              - ${var.schema}
+              - --suffix
+              - ${var.suffix}

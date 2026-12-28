@@ -1,2 +1,39 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+
+[project]
+name = "iris_mlops"
+version = "0.1.0"
+description = "End-to-end Iris classification MLOps pipeline"
+requires-python = ">=3.11"
+
+dependencies = [
+    "pandas",
+    "numpy",
+    "scikit-learn==1.7.2",
+    "PyYAML==6.0.2",
+    "mlflow",
+    "matplotlib",
+    "databricks-sdk"
+]
+
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+
+[project.scripts]
+ingest_data = "iris_mlops.data_ingestion:ingest_data"
+train_and_register_model = "iris_mlops.train:train_and_register_model"
+validate_model = "iris_mlops.evaluate:validate_model"
+promote_model = "iris_mlops.promotion:promote_model"
+run_batch_inference = "iris_mlops.batch_inference:run_batch_inference"
+run_smoke_tests = "iris_mlops.validation:run_smoke_tests"
+
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
+
+
