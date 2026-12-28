@@ -57,13 +57,10 @@ display(dbutils.fs.ls(volume_path))
 
 # 4. Reusable function to read CSV files
 
+
 def read_csv(file_name):
 
-    return spark.read.csv(
-        f"{volume_path}/{file_name}",
-        header=True,
-        inferSchema=True
-    )
+    return spark.read.csv(f"{volume_path}/{file_name}", header=True, inferSchema=True)
 
 
 # COMMAND ----------
@@ -91,12 +88,10 @@ train_df.printSchema()
 
 # 7. Reusable function to save Delta Tables
 
+
 def save_delta_table(df, table_name):
 
-    df.write \
-        .format("delta") \
-        .mode("overwrite") \
-        .saveAsTable(table_name)
+    df.write.format("delta").mode("overwrite").saveAsTable(table_name)
 
     print(f"Table saved successfully: {table_name}")
 
@@ -109,7 +104,7 @@ datasets = {
     training_table: train_df,
     validation_table: validation_df,
     holdout_table: holdout_df,
-    scoring_table: scoring_df
+    scoring_table: scoring_df,
 }
 
 
@@ -118,7 +113,6 @@ datasets = {
 # 9. Create Delta Tables
 
 for table_name, df in datasets.items():
-
     save_delta_table(df, table_name)
 
 
@@ -129,7 +123,6 @@ for table_name, df in datasets.items():
 print("\n--- Data Ingestion Summary ---")
 
 for table_name in datasets:
-
     count = spark.table(table_name).count()
 
     print(f"{table_name} -> {count} records")
