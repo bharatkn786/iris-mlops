@@ -51,6 +51,7 @@ jobs:
     env:
       DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
       DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+      BUNDLE_VAR_git_commit: ${{ github.sha }}
 
     steps:
       - name: Checkout repository
@@ -76,5 +77,5 @@ jobs:
       - name: Deploy bundle
         run: databricks bundle deploy -t dev
 
-      - name: Run Hello World job
-        run: databricks bundle run -t dev hello_world_job
+      - name: Run Iris ML Pipeline
+        run: databricks bundle run -t dev iris_ml_pipeline
