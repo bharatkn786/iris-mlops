@@ -161,11 +161,17 @@ def run_smoke_tests():
     parser.add_argument("--catalog", required=True)
     parser.add_argument("--schema", required=True)
     parser.add_argument("--suffix", required=True)
-    parser.add_argument("--run-id", required=True)
-    parser.add_argument("--model-version", required=True)
-    parser.add_argument("--expected-training-rows", type=int, required=True)
-    parser.add_argument("--expected-validation-rows", type=int, required=True)
-    parser.add_argument("--expected-holdout-rows", type=int, required=True)
+
+    # Training-related parameters
+
+    parser.add_argument("--run-id")
+    parser.add_argument("--model-version")
+    parser.add_argument("--expected-training-rows", type=int)
+    parser.add_argument("--expected-validation-rows", type=int)
+    parser.add_argument("--expected-holdout-rows", type=int)
+
+    # Prediction-related parameters
+
     parser.add_argument("--expected-scoring-rows", type=int, required=True)
     parser.add_argument(
         "--test-profile",
@@ -174,6 +180,21 @@ def run_smoke_tests():
     )
 
     args = parser.parse_args()
+
+    # Require training parameters for integration testing
+
+    if args.test_profile == "integration":
+        required_params = {
+            "--run-id": args.run_id,
+            "--model-version": args.model_version,
+            "--expected-training-rows": args.expected_training_rows,
+            "--expected-validation-rows": args.expected_validation_rows,
+            "--expected-holdout-rows": args.expected_holdout_rows,
+        }
+
+        for parameter, value in required_params.items():
+            if value is None:
+                parser.error(f"{parameter} is required for integration testing")
 
     schema_path = f"{args.catalog}.{args.schema}"
 
@@ -190,8 +211,9 @@ def run_smoke_tests():
     champion = client.get_model_version_by_alias(model_name, "champion")
 
     print("Champion Version:", champion.version)
-
     print("Test profile:", args.test_profile)
+
+    # Run integration tests
 
     if args.test_profile == "integration":
         check_pipeline_integration(
@@ -204,8 +226,10 @@ def run_smoke_tests():
 
     predictions = read_delta_table(spark, predictions_table).toPandas()
 
+    # Validate batch predictions
+
     validate_predictions(scoring_data, predictions, model_name, champion, args)
 
     print("Scoring Records:", len(scoring_data))
     print("Predictions:", len(predictions))
-    print("All smoke tests passed successfully!")
+    print("All checks passed successfully!")

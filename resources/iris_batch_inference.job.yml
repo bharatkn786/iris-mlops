@@ -1,0 +1,92 @@
+targets:
+  prod:
+    resources:
+      jobs:
+        iris_batch_inference:
+
+          name: iris_batch_inference_${var.suffix}
+
+          max_concurrent_runs: 1
+
+          environments:
+            - environment_key: iris_environment
+              spec:
+                environment_version: "4"
+                dependencies:
+                  - ../dist/*.whl
+
+          tasks:
+
+            # Task 1: Ingest scoring data
+
+            - task_key: ingest_scoring_data
+
+              environment_key: iris_environment
+
+              python_wheel_task:
+                package_name: iris_mlops
+                entry_point: ingest_data
+
+                parameters:
+                  - --catalog
+                  - ${var.catalog}
+                  - --schema
+                  - ${var.schema}
+                  - --volume
+                  - ${var.volume}
+                  - --suffix
+                  - ${var.suffix}
+                  - --scoring-file
+                  - ${var.scoring_file}
+                  - --ingestion-mode
+                  - scoring
+
+            # Task 2: Generate batch predictions
+
+            - task_key: run_batch_inference
+
+              depends_on:
+                - task_key: ingest_scoring_data
+
+              environment_key: iris_environment
+
+              python_wheel_task:
+                package_name: iris_mlops
+                entry_point: run_batch_inference
+
+                parameters:
+                  - --catalog
+                  - ${var.catalog}
+                  - --schema
+                  - ${var.schema}
+                  - --suffix
+                  - ${var.suffix}
+                  - --test-profile
+                  - ${var.test_profile}
+                  - --expected-scoring-rows
+                  - ${var.expected_scoring_rows}
+
+            # Task 3: Validate batch predictions
+
+            - task_key: validate_batch_predictions
+
+              depends_on:
+                - task_key: run_batch_inference
+
+              environment_key: iris_environment
+
+              python_wheel_task:
+                package_name: iris_mlops
+                entry_point: run_smoke_tests
+
+                parameters:
+                  - --catalog
+                  - ${var.catalog}
+                  - --schema
+                  - ${var.schema}
+                  - --suffix
+                  - ${var.suffix}
+                  - --test-profile
+                  - ${var.test_profile}
+                  - --expected-scoring-rows
+                  - ${var.expected_scoring_rows}

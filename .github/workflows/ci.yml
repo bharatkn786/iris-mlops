@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - 'feature/**'
+      - main
   pull_request:
     branches:
       - main
@@ -87,3 +88,5 @@ jobs:
 
       - name: Run STAGE Integration Pipeline
         run: databricks bundle run -t stage iris_ml_pipeline
+
+

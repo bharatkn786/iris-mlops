@@ -33,6 +33,11 @@ def ingest_data():
     parser.add_argument("--volume", required=True)
     parser.add_argument("--suffix", required=True)
     parser.add_argument("--scoring-file", required=True)
+    parser.add_argument(
+        "--ingestion-mode",
+        choices=["all", "scoring"],
+        default="all",
+    )
 
     args = parser.parse_args()
 
@@ -40,14 +45,26 @@ def ingest_data():
 
     schema_path = f"{args.catalog}.{args.schema}"
 
+    print(f"Ingestion mode: {args.ingestion_mode}")
+
     # Read datasets
 
-    datasets = {
-        "data": read_csv_from_volume(spark, volume_path, "train_*.csv"),
-        "validation": read_csv_from_volume(spark, volume_path, "validation.csv"),
-        "holdout": read_csv_from_volume(spark, volume_path, "holdout.csv"),
-        "scoring": read_csv_from_volume(spark, volume_path, args.scoring_file),
-    }
+    datasets = {}
+
+    if args.ingestion_mode == "all":
+        datasets.update(
+            {
+                "data": read_csv_from_volume(spark, volume_path, "train_*.csv"),
+                "validation": read_csv_from_volume(
+                    spark, volume_path, "validation.csv"
+                ),
+                "holdout": read_csv_from_volume(spark, volume_path, "holdout.csv"),
+            }
+        )
+
+    # Scoring data is required in both modes
+
+    datasets["scoring"] = read_csv_from_volume(spark, volume_path, args.scoring_file)
 
     # Validate datasets
 
@@ -82,9 +99,14 @@ def ingest_data():
 
         dataset_ids[name] = dict.fromkeys(pdf["row_id"])
 
-    # Check data leakage
+    # Check data leakage only during full pipeline execution
 
-    check_splits(dataset_ids["data"], dataset_ids["validation"], dataset_ids["holdout"])
+    if args.ingestion_mode == "all":
+        check_splits(
+            dataset_ids["data"],
+            dataset_ids["validation"],
+            dataset_ids["holdout"],
+        )
 
     # Save Delta Tables
 
