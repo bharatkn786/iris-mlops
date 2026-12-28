@@ -108,6 +108,40 @@ def check_pipeline_integration(
     print("PASS: Champion matches promotion history")
     print("Promotion reason:", decision["reason"])
 
+def validate_predictions(scoring_data, predictions, model_name, champion, args):
+    """Check batch predictions before and after writing to Delta."""
+    
+    # Verify prediction count
+
+    if scoring_data.empty:
+        raise ValueError("Scoring dataset is empty")
+
+    if len(scoring_data) != len(predictions):
+        raise ValueError("Prediction count mismatch")
+
+    # Verify record IDs
+
+    if sorted(scoring_data["row_id"]) != sorted(predictions["row_id"]):
+        raise ValueError("Prediction row IDs do not match")
+
+    # Verify prediction values
+
+    if not predictions["predicted_species"].isin(SPECIES).all():
+        raise ValueError("Invalid or missing predictions")
+
+    # Verify correct Champion version
+
+    if not predictions["model_version"].astype(str).eq(str(champion.version)).all():
+        raise ValueError("Predictions used an incorrect model version")
+
+    if args.test_profile == "production":
+        if len(scoring_data) != args.expected_scoring_rows:
+            raise ValueError("Unexpected scoring batch size")
+
+        if not predictions["model_name"].eq(model_name).fillna(False).all():
+            raise ValueError("Predictions came from an unexpected model")
+
+        print("Production batch checks passed")
 
 def run_smoke_tests():
     """Verify Champion availability and prediction completeness."""
@@ -168,37 +202,7 @@ def run_smoke_tests():
 
     predictions = read_delta_table(spark, predictions_table).toPandas()
 
-    # Verify prediction count
-
-    if scoring_data.empty:
-        raise ValueError("Scoring dataset is empty")
-
-    if len(scoring_data) != len(predictions):
-        raise ValueError("Prediction count mismatch")
-
-    # Verify record IDs
-
-    if sorted(scoring_data["row_id"]) != sorted(predictions["row_id"]):
-        raise ValueError("Prediction row IDs do not match")
-
-    # Verify prediction values
-
-    if not predictions["predicted_species"].isin(SPECIES).all():
-        raise ValueError("Invalid or missing predictions")
-
-    # Verify correct Champion version
-
-    if not predictions["model_version"].astype(str).eq(str(champion.version)).all():
-        raise ValueError("Predictions used an incorrect model version")
-
-    if args.test_profile == "production":
-        if len(scoring_data) != args.expected_scoring_rows:
-            raise ValueError("Unexpected scoring batch size")
-
-        if not predictions["model_name"].eq(model_name).all():
-            raise ValueError("Predictions came from an unexpected model")
-
-        print("Production batch checks passed")
+    validate_predictions(scoring_data, predictions, model_name, champion, args)
 
     print("Scoring Records:", len(scoring_data))
     print("Predictions:", len(predictions))
