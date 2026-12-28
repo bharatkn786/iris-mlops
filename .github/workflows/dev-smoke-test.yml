@@ -51,6 +51,7 @@ jobs:
     env:
       DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
       DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+      BUNDLE_VAR_git_commit: ${{ github.sha }}
 
     steps:
       - name: Checkout repository

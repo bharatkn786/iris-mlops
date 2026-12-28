@@ -1,5 +1,4 @@
 
-
 bundle:
   name: iris-mlops
 
@@ -50,10 +49,9 @@ variables:
     description: Maximum allowed recall degradation
     default: "0.10"
 
-  env:
-    DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
-    DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
-    BUNDLE_VAR_git_commit: ${{ github.sha }}
+  git_commit:
+    description: Git commit SHA
+    default: "local"
 
 targets:
 
