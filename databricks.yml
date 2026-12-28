@@ -1,3 +1,50 @@
+# bundle:
+#   name: iris-mlops
+
+# include:
+#   - resources/*.yml
+
+# workspace:
+#   host: https://dbc-43e6e1ca-6b00.cloud.databricks.com
+
+# variables:
+#   catalog:
+#     description: Target catalog
+
+#   schema:
+#     description: Target schema
+
+#   volume:
+#     description: Target volume
+
+#   suffix:
+#     description: Environment suffix
+
+# targets:
+#   dev:
+#     default: true
+#     mode: development
+#     variables:
+#       catalog: mlops_dev
+#       schema: iris_dev
+#       volume: landing_dev
+#       suffix: dev
+
+#   stage:
+#     variables:
+#       catalog: mlops_stage
+#       schema: iris_stage
+#       volume: landing_stage
+#       suffix: stage
+
+#   prod:
+#     variables:
+#       catalog: mlops_prod
+#       schema: iris_prod
+#       volume: landing_prod
+#       suffix: prod
+
+
 bundle:
   name: iris-mlops
 
@@ -7,7 +54,15 @@ include:
 workspace:
   host: https://dbc-43e6e1ca-6b00.cloud.databricks.com
 
+artifacts:
+  iris_wheel:
+    type: whl
+    path: .
+    build: python -m build --wheel
+    dynamic_version: true
+
 variables:
+
   catalog:
     description: Target catalog
 
@@ -17,23 +72,55 @@ variables:
   volume:
     description: Target volume
 
+  suffix:
+    description: Environment suffix
+
+  scoring_file:
+    description: Scoring dataset filename
+    default: scoring_normal.csv
+
+  min_accuracy:
+    description: Minimum validation accuracy
+    default: "0.70"
+
+  min_recall:
+    description: Minimum recall per class
+    default: "0.50"
+
+  min_improvement:
+    description: Minimum Macro F1 improvement
+    default: "0.01"
+
+  max_recall_drop:
+    description: Maximum allowed recall degradation
+    default: "0.10"
+
+  git_commit:
+    description: Git commit SHA
+    default: "local"
+
 targets:
+
   dev:
     default: true
     mode: development
+
     variables:
       catalog: mlops_dev
       schema: iris_dev
       volume: landing_dev
+      suffix: dev
 
   stage:
     variables:
       catalog: mlops_stage
       schema: iris_stage
       volume: landing_stage
+      suffix: stage
 
   prod:
     variables:
       catalog: mlops_prod
       schema: iris_prod
       volume: landing_prod
+      suffix: prod

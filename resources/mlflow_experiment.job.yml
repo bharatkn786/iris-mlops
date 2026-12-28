@@ -1,0 +1,16 @@
+resources:
+  jobs:
+    mlflow_experiment_job:
+      name: mlflow_experiment_${bundle.target}
+
+      tasks:
+        - task_key: mlflow_experiment
+
+          notebook_task:
+            notebook_path: ../notebooks/02_mlflow_experiment.py
+
+            base_parameters:
+              catalog: ${var.catalog}
+              schema: ${var.schema}
+              volume: ${var.volume}
+              suffix: ${var.suffix}

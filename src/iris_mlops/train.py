@@ -1,14 +1,25 @@
-from pathlib import Path
+import argparse
+import hashlib
 
+import mlflow
 import pandas as pd
 
-from iris_mlops.evaluate import check_quality_gates, evaluate_model
+from iris_mlops.data_ingestion import read_delta_table
+from iris_mlops.mlflow_tracking import (
+    log_model_artifacts,
+    log_training_details,
+    setup_experiment,
+)
 from iris_mlops.model import build_model, load_config
-from iris_mlops.promotion import should_promote
-from iris_mlops.validation import FEATURES, check_splits, read_iris
+from iris_mlops.model_registry import (
+    register_model,
+    set_model_alias,
+)
+from iris_mlops.validation import FEATURES
 
 
 def prepare_data(data):
+    """Prepare features and target from validated CSV records."""
 
     X = pd.DataFrame([values for values, label in data.values()], columns=FEATURES)
 
@@ -18,6 +29,7 @@ def prepare_data(data):
 
 
 def train_model(X_train, y_train, config):
+    """Build and train the classification pipeline."""
 
     model = build_model(config)
 
@@ -26,76 +38,103 @@ def train_model(X_train, y_train, config):
     return model
 
 
-if __name__ == "__main__":
-    root = Path(__file__).resolve().parents[2]
+def generate_data_fingerprint(dataframe):
+    """Generate a fingerprint of the training dataset."""
 
-    # 1. Load model configuration
-    config = load_config(root / "config/model.yml")
+    snapshot = dataframe.sort_values("row_id").to_csv(index=False)
 
-    # 2. Load and validate datasets
-    train_data = read_iris(root / "data/train_dev.csv")
-    validation_data = read_iris(root / "data/validation.csv")
-    holdout_data = read_iris(root / "data/holdout.csv")
+    return hashlib.sha256(snapshot.encode("utf-8")).hexdigest()
 
-    # 3. Check data leakage
-    check_splits(train_data, validation_data, holdout_data)
 
-    print("\n--- Data Validation ---")
-    print("Data validation passed!")
-    print("No data leakage detected!")
-    print("Training records:", len(train_data))
-    print("Validation records:", len(validation_data))
-    print("Holdout records:", len(holdout_data))
+def train_and_register_model():
+    """Databricks job task for training and model registration."""
 
-    # 4. Prepare features and target
-    X_train, y_train = prepare_data(train_data)
-    X_val, y_val = prepare_data(validation_data)
+    from databricks.sdk.runtime import dbutils
+    from pyspark.sql import SparkSession
 
-    # 5. Train model
-    model = train_model(X_train, y_train, config)
+    spark = SparkSession.builder.getOrCreate()
 
-    print("\n--- Model Training ---")
-    print("Model trained successfully!")
-    print("Model Type:", config["type"])
-    print("Selected Features:", config["features"])
-    print("Training Shape:", X_train.shape)
-    print(model)
+    # Receive parameters from DAB
 
-    # 6. Evaluate model
-    metrics = evaluate_model(model, X_val, y_val)
+    parser = argparse.ArgumentParser()
 
-    print("\n--- Validation Metrics ---")
-    print("Accuracy:", metrics["accuracy"])
-    print("Macro F1:", metrics["macro_f1"])
-    print("Recall:", metrics["recall_per_class"])
-    print("Confusion Matrix:")
-    print(metrics["confusion_matrix"])
+    parser.add_argument("--catalog", required=True)
+    parser.add_argument("--schema", required=True)
+    parser.add_argument("--suffix", required=True)
+    parser.add_argument("--config-path", required=True)
+    parser.add_argument("--git-commit", required=True)
 
-    # 7. Check quality gates
-    passed = check_quality_gates(metrics, min_accuracy=0.70, min_recall=0.50)
+    args = parser.parse_args()
 
-    print("\n--- Quality Gates ---")
-    print("Quality Gate Passed:", passed)
+    # Generate environment-specific names
 
-    if not passed:
-        raise ValueError("Model failed quality gates")
+    schema_path = f"{args.catalog}.{args.schema}"
 
-    print("\nModel is eligible for registration!")
+    training_table = f"{schema_path}.iris_data_{args.suffix}"
 
-    # 8. Evaluate challenger on holdout data
-    X_holdout, y_holdout = prepare_data(holdout_data)
+    model_name = f"{schema_path}.iris_classifier_{args.suffix}"
 
-    challenger_metrics = evaluate_model(model, X_holdout, y_holdout)
+    experiment_name = f"/Shared/iris_experiment_{args.suffix}"
 
-    print("\n--- Holdout Metrics ---")
-    print("Macro F1:", challenger_metrics["macro_f1"])
-    print("Recall:", challenger_metrics["recall_per_class"])
+    # Load model configuration
 
-    # 9. Simulate first deployment
-    champion_metrics = None
+    config = load_config(args.config_path)
 
-    promote, reason = should_promote(challenger_metrics, champion_metrics)
+    # Read training data
 
-    print("\n--- Promotion Decision ---")
-    print("Promote:", promote)
-    print("Reason:", reason)
+    training_data = read_delta_table(spark, training_table).toPandas()
+
+    X_train = training_data[list(FEATURES)].astype(float)
+    y_train = training_data["species"]
+
+    # Generate dataset fingerprint
+
+    data_fingerprint = generate_data_fingerprint(training_data)
+
+    # Configure MLflow
+
+    mlflow.set_registry_uri("databricks-uc")
+
+    setup_experiment(experiment_name)
+
+    # Start training run
+
+    with mlflow.start_run(run_name=f"{config['type']}_{args.suffix}") as run:
+        model = train_model(X_train, y_train, config)
+
+        log_training_details(
+            config=config,
+            training_table=training_table,
+            data_fingerprint=data_fingerprint,
+            git_commit=args.git_commit,
+        )
+
+        mlflow.log_metric("training_records", len(training_data))
+
+        mlflow.set_tag("environment", args.suffix)
+
+        model_uri = log_model_artifacts(model, X_train)
+
+        run_id = run.info.run_id
+
+    # Register model in Unity Catalog
+
+    model_version = register_model(model_uri, model_name)
+
+    # Assign Challenger alias
+
+    set_model_alias(model_name, "challenger", model_version)
+
+    # Pass outputs to downstream job tasks
+
+    dbutils.jobs.taskValues.set(key="run_id", value=run_id)
+
+    dbutils.jobs.taskValues.set(key="model_version", value=str(model_version))
+
+    dbutils.jobs.taskValues.set(key="model_name", value=model_name)
+
+    print("Training completed successfully!")
+    print("Model Name:", model_name)
+    print("Model Version:", model_version)
+    print("MLflow Run ID:", run_id)
+    print("Alias: challenger")
