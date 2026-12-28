@@ -4,7 +4,7 @@ name: CI
 on:
   push:
     branches:
-      - feature/cicd-automation
+      - 'feature/**'
   pull_request:
     branches:
       - main
@@ -40,3 +40,50 @@ jobs:
 
       - name: Run unit tests
         run: python -m pytest -v
+
+
+  integration-test-stage:
+    name: STAGE Integration Tests
+    needs: ci
+
+    if: github.event_name == 'pull_request'
+
+    runs-on: ubuntu-latest
+
+    environment: stage
+
+    concurrency:
+      group: iris-stage-deployment
+      cancel-in-progress: false
+
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+      BUNDLE_VAR_git_commit: ${{ github.sha }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install wheel build tool
+        run: python -m pip install build
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Verify authentication
+        run: databricks current-user me
+
+      - name: Validate STAGE bundle
+        run: databricks bundle validate -t stage
+
+      - name: Deploy to STAGE
+        run: databricks bundle deploy -t stage
+
+      - name: Run STAGE Integration Pipeline
+        run: databricks bundle run -t stage iris_ml_pipeline
