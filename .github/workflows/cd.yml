@@ -8,7 +8,7 @@ on:
     types:
       - completed
     branches:
-      - feature/cicd-automation
+      - 'feature/**'
 
 permissions:
   contents: read
