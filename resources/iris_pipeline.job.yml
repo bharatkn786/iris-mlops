@@ -37,6 +37,7 @@ resources:
               - --scoring-file
               - ${var.scoring_file}
 
+
         # Task 2: Train and Register Model
 
         - task_key: train_and_register_model
@@ -165,3 +166,17 @@ resources:
               - ${var.schema}
               - --suffix
               - ${var.suffix}
+              - --run-id
+              - "{{tasks.train_and_register_model.values.run_id}}"
+              - --model-version
+              - "{{tasks.train_and_register_model.values.model_version}}"
+              - --expected-training-rows
+              - ${var.expected_training_rows}
+              - --expected-validation-rows
+              - ${var.expected_validation_rows}
+              - --expected-holdout-rows
+              - ${var.expected_holdout_rows}
+              - --expected-scoring-rows
+              - ${var.expected_scoring_rows}
+              - --test-profile
+              - ${var.test_profile}

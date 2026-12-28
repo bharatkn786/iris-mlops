@@ -33,6 +33,9 @@ variables:
     description: Scoring dataset filename
     default: scoring_normal.csv
 
+  test_profile:
+    description: Checks to run after batch inference
+
   min_accuracy:
     description: Minimum validation accuracy
     default: "0.70"
@@ -53,6 +56,18 @@ variables:
     description: Git commit SHA
     default: "local"
 
+  expected_training_rows:
+    description: Expected training record count
+
+  expected_validation_rows:
+    default: "30"
+
+  expected_holdout_rows:
+    default: "30"
+
+  expected_scoring_rows:
+    default: "30"
+
 targets:
 
   dev:
@@ -64,6 +79,8 @@ targets:
       schema: iris_dev
       volume: landing_dev
       suffix: dev
+      test_profile: smoke
+      expected_training_rows: "45"
 
   stage:
     variables:
@@ -71,6 +88,8 @@ targets:
       schema: iris_stage
       volume: landing_stage
       suffix: stage
+      test_profile: integration
+      expected_training_rows: "66"
 
   prod:
     variables:
@@ -78,3 +97,5 @@ targets:
       schema: iris_prod
       volume: landing_prod
       suffix: prod
+      test_profile: production
+      expected_training_rows: "75"

@@ -41,6 +41,74 @@ def check_splits(train, validation, holdout):
         raise ValueError("row_id overlap across training, validation and holdout")
 
 
+def check_pipeline_integration(
+    spark, client, schema_path, suffix, model_name, champion, args
+):
+    """Verify input counts, MLflow run, registry and promotion decision."""
+
+    expected_counts = {
+        "data": args.expected_training_rows,
+        "validation": args.expected_validation_rows,
+        "holdout": args.expected_holdout_rows,
+        "scoring": args.expected_scoring_rows,
+    }
+
+    for dataset, expected in expected_counts.items():
+        table = f"{schema_path}.iris_{dataset}_{suffix}"
+        actual = spark.table(table).count()
+
+        if actual != expected:
+            raise ValueError(f"{table}: expected {expected} rows, got {actual}")
+
+        print(f"PASS: {table} has {actual} rows")
+
+    # Verify the exact model version registered by this job run
+    challenger = client.get_model_version(model_name, args.model_version)
+
+    if challenger.run_id != args.run_id:
+        raise ValueError("Registered model and training run IDs differ")
+
+    run = client.get_run(args.run_id)
+
+    if run.data.tags.get("quality_gate") != "True":
+        raise ValueError("MLflow quality gate did not pass")
+
+    required_metrics = {"accuracy", "macro_f1"}
+    missing = required_metrics - set(run.data.metrics)
+
+    if missing:
+        raise ValueError(f"Missing MLflow metrics: {missing}")
+
+    print("PASS: Registered version matches the validated MLflow run")
+
+    # Verify the promotion decision for this run
+    log_table = f"{schema_path}.iris_promotion_log_{suffix}"
+
+    decisions = spark.table(log_table).where(f"run_id = '{args.run_id}'").toPandas()
+
+    if len(decisions) != 1:
+        raise ValueError(f"Expected one promotion decision, got {len(decisions)}")
+
+    decision = decisions.iloc[0]
+
+    if (
+        decision["model_name"] != model_name
+        or str(decision["challenger_version"]) != args.model_version
+    ):
+        raise ValueError("Promotion log refers to a different model or version")
+
+    if decision["promoted"]:
+        expected_champion = args.model_version
+    else:
+        expected_champion = str(decision["previous_champion_version"])
+
+    if str(champion.version) != expected_champion:
+        raise ValueError("Champion alias does not match the promotion decision")
+
+    print("PASS: Champion matches promotion history")
+    print("Promotion reason:", decision["reason"])
+
+
 def run_smoke_tests():
     """Verify Champion availability and prediction completeness."""
 
@@ -57,6 +125,17 @@ def run_smoke_tests():
     parser.add_argument("--catalog", required=True)
     parser.add_argument("--schema", required=True)
     parser.add_argument("--suffix", required=True)
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--model-version", required=True)
+    parser.add_argument("--expected-training-rows", type=int, required=True)
+    parser.add_argument("--expected-validation-rows", type=int, required=True)
+    parser.add_argument("--expected-holdout-rows", type=int, required=True)
+    parser.add_argument("--expected-scoring-rows", type=int, required=True)
+    parser.add_argument(
+        "--test-profile",
+        choices=["smoke", "integration", "production"],
+        required=True,
+    )
 
     args = parser.parse_args()
 
@@ -75,6 +154,13 @@ def run_smoke_tests():
     champion = client.get_model_version_by_alias(model_name, "champion")
 
     print("Champion Version:", champion.version)
+
+    print("Test profile:", args.test_profile)
+
+    if args.test_profile == "integration":
+        check_pipeline_integration(
+            spark, client, schema_path, args.suffix, model_name, champion, args
+        )
 
     # Read scoring and prediction tables
 
@@ -104,6 +190,15 @@ def run_smoke_tests():
 
     if not predictions["model_version"].astype(str).eq(str(champion.version)).all():
         raise ValueError("Predictions used an incorrect model version")
+
+    if args.test_profile == "production":
+        if len(scoring_data) != args.expected_scoring_rows:
+            raise ValueError("Unexpected scoring batch size")
+
+        if not predictions["model_name"].eq(model_name).all():
+            raise ValueError("Predictions came from an unexpected model")
+
+        print("Production batch checks passed")
 
     print("Scoring Records:", len(scoring_data))
     print("Predictions:", len(predictions))
