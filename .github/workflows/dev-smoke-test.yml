@@ -76,5 +76,5 @@ jobs:
       - name: Deploy bundle
         run: databricks bundle deploy -t dev
 
-      - name: Run Hello World job
-        run: databricks bundle run -t dev hello_world_job
+      - name: Run Iris ML Pipeline
+        run: databricks bundle run -t dev iris_ml_pipeline
