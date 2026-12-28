@@ -4,6 +4,8 @@ model:
   features:
     - sepal_length
     - sepal_width
+    - petal_length
+    - petal_width
 
   parameters:
     max_iter: 100

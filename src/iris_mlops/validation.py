@@ -108,9 +108,10 @@ def check_pipeline_integration(
     print("PASS: Champion matches promotion history")
     print("Promotion reason:", decision["reason"])
 
+
 def validate_predictions(scoring_data, predictions, model_name, champion, args):
     """Check batch predictions before and after writing to Delta."""
-    
+
     # Verify prediction count
 
     if scoring_data.empty:
@@ -142,6 +143,7 @@ def validate_predictions(scoring_data, predictions, model_name, champion, args):
             raise ValueError("Predictions came from an unexpected model")
 
         print("Production batch checks passed")
+
 
 def run_smoke_tests():
     """Verify Champion availability and prediction completeness."""
