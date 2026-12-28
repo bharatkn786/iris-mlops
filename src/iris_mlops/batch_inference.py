@@ -10,7 +10,7 @@ from iris_mlops.data_ingestion import (
     read_delta_table,
     write_delta_table,
 )
-from iris_mlops.validation import FEATURES
+from iris_mlops.validation import FEATURES, validate_predictions
 
 
 def generate_batch_predictions(scoring_dataframe, model_name):
@@ -51,6 +51,11 @@ def run_batch_inference():
     parser.add_argument("--schema", required=True)
     parser.add_argument("--suffix", required=True)
 
+    parser.add_argument(
+        "--test-profile", choices=["smoke", "integration", "production"], required=True
+    )
+    parser.add_argument("--expected-scoring-rows", type=int, required=True)
+
     args = parser.parse_args()
 
     mlflow.set_registry_uri("databricks-uc")
@@ -72,6 +77,10 @@ def run_batch_inference():
     # Generate predictions
 
     predictions = generate_batch_predictions(scoring_data, model_name)
+
+    # Recheck the alias in case the Champion changed during scoring.
+    champion = MlflowClient().get_model_version_by_alias(model_name, "champion")
+    validate_predictions(scoring_data, predictions, model_name, champion, args)
 
     # Convert Pandas DataFrame to Spark DataFrame
 

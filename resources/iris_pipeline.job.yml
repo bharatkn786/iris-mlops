@@ -145,6 +145,10 @@ resources:
               - ${var.schema}
               - --suffix
               - ${var.suffix}
+              - --test-profile
+              - ${var.test_profile}
+              - --expected-scoring-rows
+              - ${var.expected_scoring_rows}
 
         # Task 6: Smoke Tests
 
